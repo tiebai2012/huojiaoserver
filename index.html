@@ -187,7 +187,10 @@
                         <span class="download-item-meta">1.26.62.1 · 安卓</span>
                     </div>
                     <div class="download-form">
-                        <button type="button" class="modpack-download-btn" id="bedrock-download-btn">下载</button>
+                        <button type="button" class="modpack-download-btn" id="bedrock-download-btn">内置下载</button>
+                        <a class="modpack-download-btn download-link-btn" id="bedrock-browser-btn" href="https://gh-proxy.org/https://github.com/tiebai2012/huojiaoserver/releases/latest/download/1.26.62.1_v8a_sign.apk" download="1.26.62.1_v8a_sign.apk" rel="noopener noreferrer">浏览器下载</a>
+                        <button type="button" class="download-pause-btn" id="bedrock-pause" style="display:none;">暂停</button>
+                        <button type="button" class="download-cancel-btn" id="bedrock-cancel" style="display:none;">取消</button>
                     </div>
                     <div class="download-bar" id="bedrock-bar" style="display:none;">
                         <div class="download-bar-fill" id="bedrock-bar-fill"></div>
@@ -1037,12 +1040,17 @@
             var STALL_MS = 12000;   // 超过这个时间没有新数据就判定卡住，断开重连
             var MAX_RETRY = 40;     // 最多重连次数
             var btn = document.getElementById('bedrock-download-btn');
+            var pauseBtn = document.getElementById('bedrock-pause');
+            var cancelBtn = document.getElementById('bedrock-cancel');
+            var browserBtn = document.getElementById('bedrock-browser-btn');
             var bar = document.getElementById('bedrock-bar');
             var barFill = document.getElementById('bedrock-bar-fill');
             var statusEl = document.getElementById('bedrock-status');
 
             var st = {
                 busy: false,
+                paused: false,
+                cancelled: false,
                 chunks: [],
                 received: 0,
                 total: 0,
@@ -1050,7 +1058,8 @@
                 lastDataTime: 0,
                 speed: 0,
                 lastSpeedTime: 0,
-                lastSpeedBytes: 0
+                lastSpeedBytes: 0,
+                abort: null
             };
 
             function setStatus(text, type) {
@@ -1059,6 +1068,15 @@
             }
 
             function mb(v) { return (v / 1048576).toFixed(1); }
+
+            function setControls(mode) {
+                var show = mode !== 'idle';
+                pauseBtn.style.display = show ? '' : 'none';
+                cancelBtn.style.display = show ? '' : 'none';
+                if (show) pauseBtn.textContent = (mode === 'paused') ? '继续' : '暂停';
+                btn.style.display = show ? 'none' : '';
+                browserBtn.style.display = show ? 'none' : '';
+            }
 
             function render() {
                 var now = Date.now();
@@ -1073,8 +1091,9 @@
                     st.lastSpeedTime = now;
                     st.lastSpeedBytes = st.received;
                 }
-                var sp = st.speed > 0 ? ' · ' + (st.speed / 1048576).toFixed(2) + ' MB/s' : '';
-                setStatus('正在下载 · ' + mb(st.received) + ' / ' + (st.total ? mb(st.total) : '--') + ' MB（' + pct.toFixed(0) + '%）' + sp);
+                var sp = (!st.paused && st.speed > 0) ? ' · ' + (st.speed / 1048576).toFixed(2) + ' MB/s' : '';
+                var head = st.paused ? '已暂停' : '正在下载';
+                setStatus(head + ' · ' + mb(st.received) + ' / ' + (st.total ? mb(st.total) : '--') + ' MB（' + pct.toFixed(0) + '%）' + sp);
             }
 
             function saveBlob(blob, name) {
@@ -1093,6 +1112,7 @@
             // 单次连接：带停滞检测，卡住则主动断开
             function fetchChunk() {
                 var controller = new AbortController();
+                st.abort = controller;
                 var headers = {};
                 if (st.received > 0) headers.Range = 'bytes=' + st.received + '-';
                 var mirror = MIRRORS[Math.floor(st.attempt / 3) % MIRRORS.length];
@@ -1128,6 +1148,11 @@
                     var reader = resp.body.getReader();
                     function pump() {
                         return reader.read().then(function(step) {
+                            if (st.paused || st.cancelled) {
+                                try { controller.abort(); } catch (e) {}
+                                cleanup();
+                                return false;
+                            }
                             if (step.done) { cleanup(); return true; }
                             st.lastDataTime = Date.now();
                             st.chunks.push(step.value);
@@ -1142,12 +1167,20 @@
 
             async function run() {
                 while (true) {
+                    if (st.cancelled) throw new Error('CANCELLED');
+                    if (st.paused) {
+                        await new Promise(function(r) { setTimeout(r, 200); });
+                        continue;
+                    }
                     try {
                         var done = await fetchChunk();
+                        if (st.cancelled) throw new Error('CANCELLED');
                         if (done) {
                             return new Blob(st.chunks, { type: 'application/octet-stream' });
                         }
                     } catch (e) {
+                        if (st.cancelled) throw new Error('CANCELLED');
+                        if (st.paused) continue;
                         // 卡住 / 断线：保留已下载部分，稍后换个镜像续传
                         st.attempt++;
                         if (st.attempt > MAX_RETRY) throw e;
@@ -1160,6 +1193,8 @@
             btn.addEventListener('click', function() {
                 if (st.busy) return;
                 st.busy = true;
+                st.paused = false;
+                st.cancelled = false;
                 st.chunks = [];
                 st.received = 0;
                 st.total = 0;
@@ -1170,19 +1205,63 @@
                 btn.disabled = true;
                 bar.style.display = '';
                 barFill.style.width = '0%';
+                setControls('running');
                 setStatus('正在连接…');
 
                 run().then(function(blob) {
                     saveBlob(blob, FILE);
-                    setStatus('已开始下载 ' + FILE, 'success');
+                    setStatus('已开始保存 ' + FILE, 'success');
                     window.__bedrockFinished = true;
                 }).catch(function(err) {
-                    setStatus('下载失败，请重试', 'error');
+                    if (/CANCELLED/.test(String(err && err.message))) {
+                        setStatus('已取消下载', 'error');
+                        barFill.style.width = '0%';
+                    } else {
+                        setStatus('下载失败，请重试', 'error');
+                    }
                 }).then(function() {
                     st.busy = false;
+                    st.paused = false;
                     btn.disabled = false;
                     bar.style.display = 'none';
+                    setControls('idle');
                 });
+            });
+
+            pauseBtn.addEventListener('click', function() {
+                if (!st.busy) return;
+                if (!st.paused) {
+                    st.paused = true;
+                    setControls('paused');
+                    if (st.abort) { try { st.abort.abort(); } catch (e) {} }
+                    // 暂停时冻结速度显示，避免继续后数字跳变
+                    st.speed = 0;
+                    st.lastSpeedTime = Date.now();
+                    st.lastSpeedBytes = st.received;
+                    render();
+                } else {
+                    st.paused = false;
+                    setControls('running');
+                    // 重置测速基准，继续后速度重新计算
+                    st.speed = 0;
+                    st.lastSpeedTime = Date.now();
+                    st.lastSpeedBytes = st.received;
+                    setStatus('正在连接…');
+                    render();
+                }
+            });
+
+            cancelBtn.addEventListener('click', function() {
+                if (!st.busy || st.cancelled) return;
+                st.cancelled = true;
+                st.paused = false;
+                st.chunks = [];
+                st.received = 0;
+                if (st.abort) { try { st.abort.abort(); } catch (e) {} }
+                bar.style.display = 'none';
+                setControls('idle');
+                btn.disabled = false;
+                setStatus('已取消下载', 'error');
             });
 
             // 点其他卡片或切换页面时，清掉已结束的提示
