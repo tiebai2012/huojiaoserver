@@ -1027,9 +1027,9 @@ body {
         padding-top: 79px;
     }
 
-    /* 手机上是整页滚动，这里不能写死高度，否则会把侧栏压扁 */
+    /* 手机上顶栏折成两行变高，这里保持与顶栏对应的固定高度（恢复最早的写法） */
     .notice-layout {
-        height: auto;
+        height: calc(100vh - 79px);
     }
 
     .modpack-btn {
@@ -1064,38 +1064,21 @@ body {
 
     .notice-layout {
         flex-direction: column;
-        /* 手机上改为整页滚动，不再用固定高度锁死内部区域 */
-        height: auto;
-        min-height: 0;
-    }
-
-    /* 公告 / 奖励页在手机上允许整页纵向滚动 */
-    #page-notice,
-    #page-reward {
-        overflow-y: auto;
-        padding-bottom: 40px;
-        /* 页面本身是 flex 容器，手机上改为纵向且允许内容撑开，避免把分栏压扁 */
-        flex-direction: column;
-        align-items: stretch;
-        justify-content: flex-start;
     }
 
     .notice-sidebar {
         width: 100%;
         min-width: auto;
         height: auto;
-        flex: 0 0 auto;          /* 不被 flex 压缩，避免侧栏被挤扁 */
-        max-height: 240px;       /* 限制高度，标题栏可内部滚动，不挤压正文 */
+        max-height: 180px;
         border-right: none;
         border-bottom: 1px solid var(--border);
     }
 
     .sidebar-nav {
-        /* 手机上改为纵向列表，所有公告一目了然 */
-        flex-direction: column;
+        flex-direction: row;
         flex-wrap: nowrap;
-        overflow-x: visible;
-        overflow-y: auto;
+        overflow-x: auto;
     }
 
     .sidebar-link {
@@ -1111,8 +1094,6 @@ body {
     }
 
     .notice-main {
-        flex: none;
-        overflow: visible;
         padding: 20px 16px;
     }
 
