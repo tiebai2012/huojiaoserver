@@ -665,7 +665,7 @@
                 barFill.style.width = pct.toFixed(1) + '%';
                 var speedText = (!state.paused && state.speed > 0) ? ' · ' + (state.speed / 1048576).toFixed(2) + ' MB/s' : '';
                 var head = state.paused ? '已暂停' : '正在下载';
-                setStatus(head + ' ' + ARCHIVE_NAME + ' · ' + mb(state.received) + ' / ' + (state.total ? mb(state.total) : '--') + ' MB（' + pct.toFixed(0) + '%）' + speedText);
+                setStatus(head + ' · ' + mb(state.received) + ' / ' + (state.total ? mb(state.total) : '--') + ' MB（' + pct.toFixed(0) + '%）' + speedText);
             }
 
             function toHex(buffer) {
@@ -811,15 +811,18 @@
                         if (/\.mrpack$/i.test(entries[i].filename)) { entry = entries[i]; break; }
                     }
                     if (!entry) entry = entries[0];
-                    return entry.getData(new zip.BlobWriter(), { password: password }).then(function(data) {
+                    // 显式指定二进制类型，否则部分浏览器会把未知类型当文本处理，额外加上 .txt
+                    return entry.getData(new zip.BlobWriter('application/octet-stream'), { password: password }).then(function(data) {
                         reader.close();
                         return { blob: data, name: normalizeMrpackName(entry.filename.split('/').pop()) };
                     });
                 }).then(function(result) {
-                    var url = URL.createObjectURL(result.blob);
+                    // 再用 Blob 包装一层，确保 MIME 一定是二进制类型
+                    var binary = new Blob([result.blob], { type: 'application/octet-stream' });
+                    var url = URL.createObjectURL(binary);
                     triggerLinkDownload(url, result.name);
                     setTimeout(function() { URL.revokeObjectURL(url); }, 60000);
-                    setStatus('已解压，正在下载 ' + result.name, 'success');
+                    setStatus('已解压，正在保存文件', 'success');
                 });
             }
 
