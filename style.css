@@ -1062,8 +1062,13 @@ body {
         font-size: 28px;
     }
 
+    /* 手机上顶栏折成两行，用动态视口高度保证正文区拿到正确的可滚动高度；
+       页面本身不滚动，只有正文区（.notice-main）内部滚动，顶栏保持固定 */
     .notice-layout {
         flex-direction: column;
+        height: calc(100dvh - 79px);
+        min-height: 0;
+        overflow: hidden;
     }
 
     .notice-sidebar {
@@ -1071,6 +1076,7 @@ body {
         min-width: auto;
         height: auto;
         max-height: 180px;
+        flex-shrink: 0;
         border-right: none;
         border-bottom: 1px solid var(--border);
     }
@@ -1093,7 +1099,13 @@ body {
         border-bottom-color: var(--primary);
     }
 
+    /* 正文区占满剩余高度并在内部滚动，顶栏和列表不动 */
     .notice-main {
+        flex: 1 1 auto;
+        min-height: 0;
+        overflow-y: auto;
+        -webkit-overflow-scrolling: touch;
+        overscroll-behavior: contain;
         padding: 20px 16px;
     }
 
@@ -1114,6 +1126,6 @@ body {
     }
 
     .notice-layout {
-        height: calc(100vh - 112px);
+        height: calc(100dvh - 112px);
     }
 }
