@@ -187,8 +187,12 @@
                         <span class="download-item-meta">1.26.62.1 · 安卓</span>
                     </div>
                     <div class="download-form">
-                        <a class="modpack-download-btn download-link-btn" href="https://gh-proxy.org/https://github.com/tiebai2012/huojiaoserver/releases/latest/download/1.26.62.1_v8a_sign.apk" download="1.26.62.1_v8a_sign.apk" rel="noopener noreferrer">下载</a>
+                        <button type="button" class="modpack-download-btn" id="bedrock-download-btn">下载</button>
                     </div>
+                    <div class="download-bar" id="bedrock-bar" style="display:none;">
+                        <div class="download-bar-fill" id="bedrock-bar-fill"></div>
+                    </div>
+                    <p class="download-status" id="bedrock-status" role="status" aria-live="polite"></p>
                 </div>
                 <!-- 第 4 项：HMCL 启动器 -->
                 <div class="download-item">
@@ -525,6 +529,11 @@
         }
         // ===== 页面切换 =====
         function switchPage(pageName) {
+            // 离开下载页时清除上一次下载结束留下的提示
+            if (pageName !== 'modpack') {
+                if (typeof window.__clearFinishedStatus === 'function') window.__clearFinishedStatus();
+                if (typeof window.__clearBedrockStatus === 'function') window.__clearBedrockStatus();
+            }
             var pages = document.querySelectorAll('.page');
             for (var i = 0; i < pages.length; i++) { pages[i].classList.remove('active'); }
             var navLinks = document.querySelectorAll('.nav a');
@@ -692,6 +701,22 @@
                 statusEl.textContent = text || '';
                 statusEl.className = 'download-status' + (type ? ' ' + type : '');
             }
+
+            // 下载结束（取消或完成）后，提示只保留到用户进行下一次操作
+            function markFinished() {
+                window.__downloadFinished = true;
+            }
+
+            function clearFinishedStatus() {
+                if (!window.__downloadFinished || state.busy) return;
+                window.__downloadFinished = false;
+                setStatus('');
+                barFill.style.width = '0%';
+                showProgress(false);
+            }
+
+            // 供页面切换 / 点击其他卡片时调用
+            window.__clearFinishedStatus = clearFinishedStatus;
 
             function mb(v) {
                 return (v / 1048576).toFixed(1);
@@ -876,6 +901,7 @@
                     triggerLinkDownload(url, result.name);
                     setTimeout(function() { URL.revokeObjectURL(url); }, 60000);
                     setStatus('已解压，正在保存文件', 'success');
+                    markFinished();
                 });
             }
 
@@ -972,6 +998,7 @@
                 setControls('idle');
                 showProgress(false);
                 setStatus('已取消下载', 'error');
+                markFinished();
             });
 
             form.addEventListener('submit', function(e) {
@@ -985,6 +1012,196 @@
                 }
                 startDownload(password);
             });
+
+            // 点击下载页里其他卡片时，隐藏上一次下载结束留下的提示
+            var downloadPage = document.getElementById('page-modpack');
+            if (downloadPage) {
+                downloadPage.addEventListener('click', function(e) {
+                    var item = e.target.closest ? e.target.closest('.download-item') : null;
+                    if (!item) return;
+                    // 点的是整合包这一项则不算“其他卡片”
+                    if (item.contains(form)) return;
+                    clearFinishedStatus();
+                });
+            }
+        })();
+
+        // ===== 基岩版下载（大文件，带停滞检测与断点续传）=====
+        (function() {
+            var FILE = '1.26.62.1_v8a_sign.apk';
+            var MIRRORS = [
+                'https://gh-proxy.org/https://github.com/tiebai2012/huojiaoserver/releases/latest/download/' + FILE,
+                'https://gh-proxy.com/https://github.com/tiebai2012/huojiaoserver/releases/latest/download/' + FILE,
+                'https://ghfast.top/https://github.com/tiebai2012/huojiaoserver/releases/latest/download/' + FILE
+            ];
+            var STALL_MS = 12000;   // 超过这个时间没有新数据就判定卡住，断开重连
+            var MAX_RETRY = 40;     // 最多重连次数
+            var btn = document.getElementById('bedrock-download-btn');
+            var bar = document.getElementById('bedrock-bar');
+            var barFill = document.getElementById('bedrock-bar-fill');
+            var statusEl = document.getElementById('bedrock-status');
+
+            var st = {
+                busy: false,
+                chunks: [],
+                received: 0,
+                total: 0,
+                attempt: 0,
+                lastDataTime: 0,
+                speed: 0,
+                lastSpeedTime: 0,
+                lastSpeedBytes: 0
+            };
+
+            function setStatus(text, type) {
+                statusEl.textContent = text || '';
+                statusEl.className = 'download-status' + (type ? ' ' + type : '');
+            }
+
+            function mb(v) { return (v / 1048576).toFixed(1); }
+
+            function render() {
+                var now = Date.now();
+                var pct = st.total > 0 ? Math.min(100, st.received / st.total * 100) : 0;
+                barFill.style.width = pct.toFixed(1) + '%';
+                if (now - st.lastSpeedTime >= 800) {
+                    var dt = (now - st.lastSpeedTime) / 1000;
+                    if (dt > 0) {
+                        var inst = (st.received - st.lastSpeedBytes) / dt;
+                        st.speed = st.speed ? st.speed * 0.6 + inst * 0.4 : inst;
+                    }
+                    st.lastSpeedTime = now;
+                    st.lastSpeedBytes = st.received;
+                }
+                var sp = st.speed > 0 ? ' · ' + (st.speed / 1048576).toFixed(2) + ' MB/s' : '';
+                setStatus('正在下载 · ' + mb(st.received) + ' / ' + (st.total ? mb(st.total) : '--') + ' MB（' + pct.toFixed(0) + '%）' + sp);
+            }
+
+            function saveBlob(blob, name) {
+                var url = URL.createObjectURL(blob);
+                var a = document.createElement('a');
+                a.href = url;
+                a.download = name;
+                a.type = 'application/octet-stream';
+                a.rel = 'noopener noreferrer';
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                setTimeout(function() { URL.revokeObjectURL(url); }, 120000);
+            }
+
+            // 单次连接：带停滞检测，卡住则主动断开
+            function fetchChunk() {
+                var controller = new AbortController();
+                var headers = {};
+                if (st.received > 0) headers.Range = 'bytes=' + st.received + '-';
+                var mirror = MIRRORS[Math.floor(st.attempt / 3) % MIRRORS.length];
+                st.lastDataTime = Date.now();
+
+                var watchdog = setInterval(function() {
+                    if (Date.now() - st.lastDataTime > STALL_MS) {
+                        try { controller.abort(); } catch (e) {}
+                    }
+                }, 2000);
+
+                function cleanup() { clearInterval(watchdog); }
+
+                return fetch(mirror, { headers: headers, signal: controller.signal }).then(function(resp) {
+                    if (resp.status !== 206 && !resp.ok) throw new Error('HTTP_' + resp.status);
+                    if (resp.status === 206) {
+                        var cr = resp.headers.get('Content-Range') || '';
+                        var m = cr.match(/bytes\s+\d+-\d+\/(\d+)/);
+                        if (m) st.total = Number(m[1]);
+                    } else {
+                        st.chunks = [];
+                        st.received = 0;
+                        st.total = Number(resp.headers.get('Content-Length')) || 0;
+                    }
+                    if (!resp.body || !resp.body.getReader) {
+                        return resp.blob().then(function(b) {
+                            st.chunks.push(b);
+                            st.received += b.size;
+                            cleanup();
+                            return true;
+                        });
+                    }
+                    var reader = resp.body.getReader();
+                    function pump() {
+                        return reader.read().then(function(step) {
+                            if (step.done) { cleanup(); return true; }
+                            st.lastDataTime = Date.now();
+                            st.chunks.push(step.value);
+                            st.received += step.value.length;
+                            render();
+                            return pump();
+                        });
+                    }
+                    return pump().catch(function(e) { cleanup(); throw e; });
+                }).catch(function(e) { cleanup(); throw e; });
+            }
+
+            async function run() {
+                while (true) {
+                    try {
+                        var done = await fetchChunk();
+                        if (done) {
+                            return new Blob(st.chunks, { type: 'application/octet-stream' });
+                        }
+                    } catch (e) {
+                        // 卡住 / 断线：保留已下载部分，稍后换个镜像续传
+                        st.attempt++;
+                        if (st.attempt > MAX_RETRY) throw e;
+                        setStatus('正在连接…（已下载 ' + mb(st.received) + ' MB）');
+                        await new Promise(function(r) { setTimeout(r, 700); });
+                    }
+                }
+            }
+
+            btn.addEventListener('click', function() {
+                if (st.busy) return;
+                st.busy = true;
+                st.chunks = [];
+                st.received = 0;
+                st.total = 0;
+                st.attempt = 0;
+                st.speed = 0;
+                st.lastSpeedTime = Date.now();
+                st.lastSpeedBytes = 0;
+                btn.disabled = true;
+                bar.style.display = '';
+                barFill.style.width = '0%';
+                setStatus('正在连接…');
+
+                run().then(function(blob) {
+                    saveBlob(blob, FILE);
+                    setStatus('已开始下载 ' + FILE, 'success');
+                    window.__bedrockFinished = true;
+                }).catch(function(err) {
+                    setStatus('下载失败，请重试', 'error');
+                }).then(function() {
+                    st.busy = false;
+                    btn.disabled = false;
+                    bar.style.display = 'none';
+                });
+            });
+
+            // 点其他卡片或切换页面时，清掉已结束的提示
+            function clearFinished() {
+                if (!window.__bedrockFinished || st.busy) return;
+                window.__bedrockFinished = false;
+                setStatus('');
+            }
+            window.__clearBedrockStatus = clearFinished;
+
+            var bedrockItem = btn.closest ? btn.closest('.download-item') : null;
+            var page = document.getElementById('page-modpack');
+            if (page) {
+                page.addEventListener('click', function(e) {
+                    var item = e.target.closest ? e.target.closest('.download-item') : null;
+                    if (!item || item === bedrockItem) return;
+                    clearFinished();
+                });
+            }
         })();
     </script>
 </body>

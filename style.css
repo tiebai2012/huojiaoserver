@@ -147,13 +147,18 @@ body {
     top: 0;
     left: 0;
     width: 100%;
+    /* 手机浏览器地址栏会伸缩，100vh 会偏大导致底部内容被裁掉；
+       优先用 dvh（动态视口高度），不支持的浏览器回退到 100vh */
     height: 100vh;
+    height: 100dvh;
     display: flex;
     justify-content: center;
     opacity: 0;
     visibility: hidden;
     transition: opacity 0.3s ease, visibility 0.3s ease;
     overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    overscroll-behavior: contain;
     padding-top: 48px;
     padding-bottom: 40px;
     background: var(--bg);
@@ -670,14 +675,14 @@ body {
 .download-list {
     display: flex;
     flex-direction: column;
-    gap: 16px;
+    gap: 20px;
     max-width: 560px;
     margin: 0 auto;
     text-align: left;
 }
 
 .download-item {
-    padding: 20px 22px;
+    padding: 22px 24px;
     background: var(--bg-card);
     border: 1px solid var(--border);
     border-radius: 12px;
@@ -1046,6 +1051,16 @@ body {
 
     .notice-layout {
         flex-direction: column;
+        /* 手机上改为整页滚动，不再用固定高度锁死内部区域 */
+        height: auto;
+        min-height: 0;
+    }
+
+    /* 公告 / 奖励页在手机上允许整页纵向滚动 */
+    #page-notice,
+    #page-reward {
+        overflow-y: auto;
+        padding-bottom: 40px;
     }
 
     .notice-sidebar {
@@ -1076,6 +1091,8 @@ body {
     }
 
     .notice-main {
+        flex: none;
+        overflow: visible;
         padding: 20px 16px;
     }
 
