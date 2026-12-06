@@ -114,80 +114,6 @@ body {
     color: #fff;
 }
 
-/* 弹窗 */
-.modal-overlay {
-    display: none;
-    position: fixed;
-    top: 0; left: 0; right: 0; bottom: 0;
-    background: rgba(0,0,0,0.45);
-    z-index: 9999;
-    justify-content: center;
-    align-items: center;
-}
-
-.modal-overlay.active {
-    display: flex;
-}
-
-.modal-box {
-    background: #fff;
-    border-radius: 0;
-    padding: 32px 36px 28px;
-    position: relative;
-    min-width: 280px;
-    max-width: 380px;
-    text-align: center;
-    box-shadow: 0 8px 32px rgba(0,0,0,0.18);
-}
-
-.modal-close {
-    position: absolute;
-    top: 10px;
-    right: 14px;
-    font-size: 22px;
-    background: none;
-    border: none;
-    color: #999;
-    cursor: pointer;
-    line-height: 1;
-}
-
-.modal-close:hover {
-    color: #333;
-}
-
-.modal-title {
-    font-size: 18px;
-    font-weight: 700;
-    color: #222;
-    margin: 0 0 16px;
-}
-
-.modal-msg {
-    font-size: 15px;
-    color: #333;
-    margin: 0 0 8px;
-    line-height: 1.6;
-}
-
-.modal-download-btn {
-    display: inline-block;
-    margin-top: 18px;
-    padding: 10px 48px;
-    background: #2563eb;
-    color: #fff;
-    border-radius: 0;
-    font-size: 15px;
-    font-weight: 600;
-    text-decoration: none;
-    transition: background 0.2s;
-}
-
-.modal-download-btn:hover {
-    background: #1d4ed8;
-}
-}
-
 .nav {
     display: flex;
     gap: 0;
@@ -740,6 +666,130 @@ body {
     background: #e05a80;
 }
 
+/* ===== 整合包页下载按钮 ===== */
+.download-form {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 10px;
+}
+
+.download-password {
+    width: 160px;
+    padding: 10px 12px;
+    font-size: 14px;
+    font-family: inherit;
+    color: var(--text);
+    background: #fff;
+    border: 1px solid var(--border);
+    outline: none;
+    box-sizing: border-box;
+}
+
+.download-password:focus {
+    border-color: var(--primary);
+}
+
+.download-password:disabled {
+    background: var(--bg-light);
+    color: var(--text-muted);
+}
+
+.download-status {
+    margin-top: 14px;
+    font-size: 13px;
+    line-height: 1.6;
+    min-height: 21px;
+    color: var(--text-muted);
+    word-break: break-all;
+}
+
+.download-status.error {
+    color: var(--danger);
+}
+
+.download-status.success {
+    color: var(--success);
+}
+
+.modpack-download-btn {
+    display: inline-block;
+    padding: 10px 24px;
+    background: var(--primary);
+    color: #fff;
+    border: none;
+    font-family: inherit;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 14px;
+    cursor: pointer;
+    transition: background 0.2s ease;
+}
+
+.modpack-download-btn:hover {
+    background: var(--primary-dark);
+}
+
+.modpack-download-btn:disabled {
+    background: var(--text-muted);
+    cursor: not-allowed;
+}
+
+/* 暂停 / 继续 按钮 */
+.download-pause-btn {
+    display: inline-block;
+    padding: 10px 20px;
+    background: #fff;
+    color: var(--primary);
+    border: 1px solid var(--primary);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.download-pause-btn:hover {
+    background: var(--primary);
+    color: #fff;
+}
+
+/* 取消按钮 */
+.download-cancel-btn {
+    display: inline-block;
+    padding: 10px 20px;
+    background: #fff;
+    color: var(--danger);
+    border: 1px solid var(--danger);
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.download-cancel-btn:hover {
+    background: var(--danger);
+    color: #fff;
+}
+
+/* 下载进度条 */
+.download-bar {
+    width: 100%;
+    max-width: 320px;
+    height: 6px;
+    margin: 16px auto 0;
+    background: var(--border-light);
+    overflow: hidden;
+}
+
+.download-bar-fill {
+    width: 0;
+    height: 100%;
+    background: var(--primary);
+    transition: width 0.25s linear;
+}
+
 /* ===== 玩家卡片 ===== */
 #page-players .page-content {
     max-width: none;
@@ -934,4 +984,15 @@ body {
         font-size: 16px;
     }
 
+}
+
+/* 极窄屏下导航会折成两行，顶栏更高，页面预留随之上调（339px 及以下折行） */
+@media (max-width: 339px) {
+    .page {
+        padding-top: 112px;
+    }
+
+    .notice-layout {
+        height: calc(100vh - 112px);
+    }
 }
