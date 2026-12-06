@@ -666,11 +666,77 @@ body {
     background: #e05a80;
 }
 
+/* ===== 下载列表 ===== */
+.download-list {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+    max-width: 560px;
+    margin: 0 auto;
+    text-align: left;
+}
+
+.download-item {
+    padding: 20px 22px;
+    background: var(--bg-light);
+    border: 1px solid var(--border);
+}
+
+.download-item-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px;
+    margin-bottom: 14px;
+}
+
+.download-item-name {
+    font-size: 16px;
+    font-weight: 600;
+    color: var(--text);
+}
+
+.download-item-meta {
+    font-size: 13px;
+    color: var(--text-muted);
+}
+
+/* 下载方式展开列表 */
+.download-options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-top: 12px;
+}
+
+.download-option-link {
+    display: inline-block;
+    padding: 8px 18px;
+    background: #fff;
+    color: var(--primary);
+    border: 1px solid var(--primary);
+    font-size: 13px;
+    font-weight: 600;
+    text-decoration: none;
+    transition: background 0.2s ease, color 0.2s ease;
+}
+
+.download-option-link:hover {
+    background: var(--primary);
+    color: #fff;
+}
+
+/* 以链接形式呈现的下载按钮（HMCL / FCL / MGL 等） */
+.download-link-btn {
+    text-decoration: none;
+    text-align: center;
+}
+
 /* ===== 整合包页下载按钮 ===== */
 .download-form {
     display: flex;
     flex-wrap: wrap;
-    justify-content: center;
+    justify-content: flex-start;
     align-items: center;
     gap: 10px;
 }
@@ -777,9 +843,8 @@ body {
 /* 下载进度条 */
 .download-bar {
     width: 100%;
-    max-width: 320px;
     height: 6px;
-    margin: 16px auto 0;
+    margin: 16px 0 0;
     background: var(--border-light);
     overflow: hidden;
 }

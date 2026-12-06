@@ -152,12 +152,16 @@
     <section class="page" id="page-modpack">
         <div class="page-content">
             <h2 class="page-title">下载</h2>
-            <div class="media-links">
-                <div class="media-item">
-                    <p class="media-label">火城mtr服务器整合包 V4.0.3</p>
+            <div class="download-list">
+                <!-- 第 1 项：整合包 -->
+                <div class="download-item">
+                    <div class="download-item-head">
+                        <span class="download-item-name">火城mtr服务器整合包</span>
+                        <span class="download-item-meta">V4.0.3 · 仅限内部成员使用</span>
+                    </div>
                     <form class="download-form" id="download-form" autocomplete="off">
                         <input type="password" class="download-password" id="download-password" placeholder="请输入提取码" maxlength="32" aria-label="提取码" />
-                        <button type="submit" class="modpack-download-btn" id="download-submit">下载整合包</button>
+                        <button type="submit" class="modpack-download-btn" id="download-submit">下载</button>
                         <button type="button" class="download-pause-btn" id="download-pause" style="display:none;">暂停</button>
                         <button type="button" class="download-cancel-btn" id="download-cancel" style="display:none;">取消</button>
                     </form>
@@ -166,8 +170,56 @@
                     </div>
                     <p class="download-status" id="download-status" role="status" aria-live="polite"></p>
                 </div>
-                <div class="media-item">
-                    <p class="media-label">仅限内部成员使用</p>
+                <!-- 第 2 项：PCL 启动器 -->
+                <div class="download-item">
+                    <div class="download-item-head">
+                        <span class="download-item-name">PCL 启动器</span>
+                        <span class="download-item-meta">Plain Craft Launcher 2 · 可用版本</span>
+                    </div>
+                    <div class="download-form">
+                        <a class="modpack-download-btn download-link-btn" href="https://gh-proxy.org/https://github.com/tiebai2012/huojiaoserver/releases/latest/download/Plain.Craft.Launcher.2.exe" download="Plain.Craft.Launcher.2.exe" rel="noopener noreferrer">下载</a>
+                    </div>
+                </div>
+                <!-- 第 3 项：Minecraft 基岩版 -->
+                <div class="download-item">
+                    <div class="download-item-head">
+                        <span class="download-item-name">Minecraft 基岩版</span>
+                        <span class="download-item-meta">1.26.62.1 · 安卓</span>
+                    </div>
+                    <div class="download-form">
+                        <a class="modpack-download-btn download-link-btn" href="https://gh-proxy.org/https://github.com/tiebai2012/huojiaoserver/releases/latest/download/1.26.62.1_v8a_sign.apk" download="1.26.62.1_v8a_sign.apk" rel="noopener noreferrer">下载</a>
+                    </div>
+                </div>
+                <!-- 第 4 项：HMCL 启动器 -->
+                <div class="download-item">
+                    <div class="download-item-head">
+                        <span class="download-item-name">HMCL 启动器</span>
+                        <span class="download-item-meta">Hello Minecraft! Launcher</span>
+                    </div>
+                    <div class="download-form">
+                        <a class="modpack-download-btn download-link-btn" href="https://hmcl.huangyuhui.net/download/" target="_blank" rel="noopener noreferrer">官方</a>
+                    </div>
+                </div>
+                <!-- 第 5 项：FCL 启动器 -->
+                <div class="download-item">
+                    <div class="download-item-head">
+                        <span class="download-item-name">FCL 启动器</span>
+                        <span class="download-item-meta">Fold Craft Launcher · 安卓</span>
+                    </div>
+                    <div class="download-form">
+                        <a class="modpack-download-btn download-link-btn" href="https://foldcraftlauncher.cn/html/list.html" target="_blank" rel="noopener noreferrer">下载站</a>
+                    </div>
+                </div>
+                <!-- 第 6 项：MGL 渲染器 -->
+                <div class="download-item">
+                    <div class="download-item-head">
+                        <span class="download-item-name">MGL 渲染器</span>
+                        <span class="download-item-meta">MobileGL · 安卓</span>
+                    </div>
+                    <div class="download-form">
+                        <a class="modpack-download-btn download-link-btn" href="https://gh-proxy.org/https://github.com/tiebai2012/huojiaoserver/releases/latest/download/MobileGL.Magma_20260923_DirectVulkan.apk" download="MobileGL.Magma_20260923_DirectVulkan.apk" rel="noopener noreferrer">Vulkan</a>
+                        <a class="modpack-download-btn download-link-btn" href="https://gh-proxy.org/https://github.com/tiebai2012/huojiaoserver/releases/latest/download/MobileGL.Espryt_20260913_DirectGLES.apk" download="MobileGL.Espryt_20260913_DirectGLES.apk" rel="noopener noreferrer">GLES</a>
+                    </div>
                 </div>
             </div>
         </div>
@@ -776,9 +828,10 @@
                                 continue;
                             }
                             state.attempt++;
-                            if (state.attempt > 8) throw err;
-                            setStatus('连接中断，正在重试…（第 ' + state.attempt + ' 次）', 'error');
-                            await sleep(800);
+                            // 中途连接失败不提示用户，继续静默重试；只有最终失败才显示错误
+                            if (state.attempt >= 8) throw err;
+                            if (!state.paused) setStatus('正在连接…');
+                            await sleep(600);
                         }
                     }
                 })();
