@@ -802,7 +802,10 @@ body {
 }
 
 .modpack-download-btn {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
     padding: 10px 24px;
     background: var(--primary);
     color: #fff;
@@ -811,6 +814,7 @@ body {
     text-decoration: none;
     font-weight: 600;
     font-size: 14px;
+    line-height: 1.5;
     cursor: pointer;
     transition: background 0.2s ease;
 }
@@ -826,7 +830,10 @@ body {
 
 /* 暂停 / 继续 按钮 */
 .download-pause-btn {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
     padding: 10px 20px;
     background: #fff;
     color: var(--primary);
@@ -834,6 +841,7 @@ body {
     font-family: inherit;
     font-size: 14px;
     font-weight: 600;
+    line-height: 1.5;
     cursor: pointer;
     transition: background 0.2s ease, color 0.2s ease;
 }
@@ -845,7 +853,10 @@ body {
 
 /* 取消按钮 */
 .download-cancel-btn {
-    display: inline-block;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    box-sizing: border-box;
     padding: 10px 20px;
     background: #fff;
     color: var(--danger);
@@ -853,6 +864,7 @@ body {
     font-family: inherit;
     font-size: 14px;
     font-weight: 600;
+    line-height: 1.5;
     cursor: pointer;
     transition: background 0.2s ease, color 0.2s ease;
 }
@@ -1015,8 +1027,9 @@ body {
         padding-top: 79px;
     }
 
+    /* 手机上是整页滚动，这里不能写死高度，否则会把侧栏压扁 */
     .notice-layout {
-        height: calc(100vh - 79px);
+        height: auto;
     }
 
     .modpack-btn {
@@ -1061,21 +1074,28 @@ body {
     #page-reward {
         overflow-y: auto;
         padding-bottom: 40px;
+        /* 页面本身是 flex 容器，手机上改为纵向且允许内容撑开，避免把分栏压扁 */
+        flex-direction: column;
+        align-items: stretch;
+        justify-content: flex-start;
     }
 
     .notice-sidebar {
         width: 100%;
         min-width: auto;
         height: auto;
-        max-height: 180px;
+        flex: 0 0 auto;          /* 不被 flex 压缩，避免侧栏被挤扁 */
+        max-height: 240px;       /* 限制高度，标题栏可内部滚动，不挤压正文 */
         border-right: none;
         border-bottom: 1px solid var(--border);
     }
 
     .sidebar-nav {
-        flex-direction: row;
+        /* 手机上改为纵向列表，所有公告一目了然 */
+        flex-direction: column;
         flex-wrap: nowrap;
-        overflow-x: auto;
+        overflow-x: visible;
+        overflow-y: auto;
     }
 
     .sidebar-link {

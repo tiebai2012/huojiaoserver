@@ -1016,14 +1016,13 @@
                 startDownload(password);
             });
 
-            // 点击下载页里其他卡片时，隐藏上一次下载结束留下的提示
+            // 点击下载页任意位置（除整合包卡片内部）都隐藏上一次下载结束留下的提示
             var downloadPage = document.getElementById('page-modpack');
             if (downloadPage) {
                 downloadPage.addEventListener('click', function(e) {
                     var item = e.target.closest ? e.target.closest('.download-item') : null;
-                    if (!item) return;
-                    // 点的是整合包这一项则不算“其他卡片”
-                    if (item.contains(form)) return;
+                    // 点的是整合包这一项内部则保留提示
+                    if (item && item.contains(form)) return;
                     clearFinishedStatus();
                 });
             }
@@ -1262,9 +1261,10 @@
                 setControls('idle');
                 btn.disabled = false;
                 setStatus('已取消下载', 'error');
+                window.__bedrockFinished = true;
             });
 
-            // 点其他卡片或切换页面时，清掉已结束的提示
+            // 点其他卡片、点页面空白处或切换页面时，清掉已结束的提示
             function clearFinished() {
                 if (!window.__bedrockFinished || st.busy) return;
                 window.__bedrockFinished = false;
@@ -1272,12 +1272,13 @@
             }
             window.__clearBedrockStatus = clearFinished;
 
+            // 整个下载页任意位置点击（除基岩版卡片内部）都清除已结束提示
             var bedrockItem = btn.closest ? btn.closest('.download-item') : null;
             var page = document.getElementById('page-modpack');
             if (page) {
                 page.addEventListener('click', function(e) {
                     var item = e.target.closest ? e.target.closest('.download-item') : null;
-                    if (!item || item === bedrockItem) return;
+                    if (item && item === bedrockItem) return;
                     clearFinished();
                 });
             }
