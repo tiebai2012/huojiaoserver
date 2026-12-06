@@ -678,15 +678,23 @@ body {
 
 .download-item {
     padding: 20px 22px;
-    background: var(--bg-light);
+    background: var(--bg-card);
     border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.download-item:hover {
+    border-color: var(--primary-light);
+    box-shadow: var(--shadow-hover);
 }
 
 .download-item-head {
     display: flex;
     flex-wrap: wrap;
     align-items: baseline;
-    gap: 10px;
+    gap: 4px 10px;
     margin-bottom: 14px;
 }
 
@@ -694,6 +702,15 @@ body {
     font-size: 16px;
     font-weight: 600;
     color: var(--text);
+}
+
+/* 窄屏下标题与说明各占一行，避免长短标题造成对齐不一 */
+@media (max-width: 600px) {
+    .download-item-head {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
 }
 
 .download-item-meta {
