@@ -671,6 +671,7 @@ body {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
+    align-items: center;
     gap: 10px;
 }
 
@@ -788,6 +789,26 @@ body {
     height: 100%;
     background: var(--primary);
     transition: width 0.25s linear;
+}
+
+/* 窄屏：输入框与按钮统一等宽、整齐排列，避免出错位 */
+@media (max-width: 600px) {
+    .download-form {
+        gap: 8px;
+    }
+
+    .download-password,
+    .modpack-download-btn,
+    .download-pause-btn,
+    .download-cancel-btn {
+        flex: 1 1 calc(50% - 4px);
+        min-width: 0;
+        width: auto;
+        text-align: center;
+        padding-left: 8px;
+        padding-right: 8px;
+        font-size: 13px;
+    }
 }
 
 /* ===== 玩家卡片 ===== */

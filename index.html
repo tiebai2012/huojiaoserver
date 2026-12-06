@@ -703,6 +703,7 @@
                 a.href = href;
                 a.download = filename;
                 a.rel = 'noopener noreferrer';
+                if (/\.mrpack$/i.test(filename)) a.type = 'application/octet-stream';
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);
@@ -784,6 +785,18 @@
             }
 
             // 下载完成后自动解压出 .mrpack，交给浏览器保存
+            // 压缩包内的文件名是 GBK 编码且未标记 UTF-8，不同环境可能读成乱码，
+            // 这里按扩展名 + 名称修正，确保下载得到正确的 .mrpack 文件
+            function normalizeMrpackName(rawName) {
+                var name = String(rawName || '');
+                var m = name.match(/[\w.\- ]+\.mrpack$/i);
+                if (m && m[0] === name) return name;
+                // 名字里有乱码：保留可读部分，强制补上 .mrpack 扩展名
+                var base = name.replace(/\.[^.]*$/, '').trim();
+                if (!base || /[\uFFFD\u2591-\u2593]/.test(base)) base = 'modepack';
+                return base + '.mrpack';
+            }
+
             function extractAndSave(blob, password) {
                 if (typeof window.zip === 'undefined' || !window.zip.ZipReader) {
                     return Promise.reject(new Error('ZIP_LIB_MISSING'));
@@ -800,7 +813,7 @@
                     if (!entry) entry = entries[0];
                     return entry.getData(new zip.BlobWriter(), { password: password }).then(function(data) {
                         reader.close();
-                        return { blob: data, name: entry.filename.split('/').pop() };
+                        return { blob: data, name: normalizeMrpackName(entry.filename.split('/').pop()) };
                     });
                 }).then(function(result) {
                     var url = URL.createObjectURL(result.blob);
