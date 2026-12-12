@@ -1028,16 +1028,23 @@
             }
         })();
 
-        // ===== 基岩版下载（大文件，带停滞检测与断点续传）=====
+        // ===== 基岩版下载：多源自动切换 + 多线程分段下载 =====
         (function() {
             var FILE = '1.26.62.1_v8a_sign.apk';
-            var MIRRORS = [
-                'https://gh-proxy.org/https://github.com/tiebai2012/huojiaoserver/releases/latest/download/' + FILE,
-                'https://gh-proxy.com/https://github.com/tiebai2012/huojiaoserver/releases/latest/download/' + FILE,
-                'https://ghfast.top/https://github.com/tiebai2012/huojiaoserver/releases/latest/download/' + FILE
+            var GH = 'https://github.com/tiebai2012/huojiaoserver/releases/latest/download/' + FILE;
+            // 主用 gh-proxy.org；它变慢/卡住时自动切到备选源
+            var SOURCES = [
+                { name: 'gh-proxy.org', url: 'https://gh-proxy.org/' + GH },
+                { name: 'ghfast.top', url: 'https://ghfast.top/' + GH },
+                { name: 'gh-proxy.com', url: 'https://gh-proxy.com/' + GH }
             ];
-            var STALL_MS = 12000;   // 超过这个时间没有新数据就判定卡住，断开重连
-            var MAX_RETRY = 40;     // 最多重连次数
+            // 线程数：32 路并发分段下载
+            var THREADS = 32;
+            // 每段至少 4MB，段越小分段越多、单段失败重传代价越小
+            var MIN_SEG_BYTES = 4 * 1048576;
+            var STALL_MS = 20000;      // 单段超过该时间无数据则重连
+            var MAX_SEG_RETRY = 30;    // 单段最多重试次数
+
             var btn = document.getElementById('bedrock-download-btn');
             var pauseBtn = document.getElementById('bedrock-pause');
             var cancelBtn = document.getElementById('bedrock-cancel');
@@ -1050,15 +1057,17 @@
                 busy: false,
                 paused: false,
                 cancelled: false,
-                chunks: [],
-                received: 0,
                 total: 0,
-                attempt: 0,
-                lastDataTime: 0,
+                received: 0,
+                segSize: 0,
+                segments: [],      // {start, end, done, data}
+                aborters: [],
                 speed: 0,
-                lastSpeedTime: 0,
-                lastSpeedBytes: 0,
-                abort: null
+                lastTime: 0,
+                lastBytes: 0,
+                sourceName: '',
+                sourceIndex: 0,
+                fastSource: null   // 测速后选中的源
             };
 
             function setStatus(text, type) {
@@ -1081,18 +1090,19 @@
                 var now = Date.now();
                 var pct = st.total > 0 ? Math.min(100, st.received / st.total * 100) : 0;
                 barFill.style.width = pct.toFixed(1) + '%';
-                if (now - st.lastSpeedTime >= 800) {
-                    var dt = (now - st.lastSpeedTime) / 1000;
+                if (now - st.lastTime >= 800) {
+                    var dt = (now - st.lastTime) / 1000;
                     if (dt > 0) {
-                        var inst = (st.received - st.lastSpeedBytes) / dt;
+                        var inst = (st.received - st.lastBytes) / dt;
                         st.speed = st.speed ? st.speed * 0.6 + inst * 0.4 : inst;
                     }
-                    st.lastSpeedTime = now;
-                    st.lastSpeedBytes = st.received;
+                    st.lastTime = now;
+                    st.lastBytes = st.received;
                 }
                 var sp = (!st.paused && st.speed > 0) ? ' · ' + (st.speed / 1048576).toFixed(2) + ' MB/s' : '';
+                var src = st.sourceName ? ' · ' + st.sourceName : '';
                 var head = st.paused ? '已暂停' : '正在下载';
-                setStatus(head + ' · ' + mb(st.received) + ' / ' + (st.total ? mb(st.total) : '--') + ' MB（' + pct.toFixed(0) + '%）' + sp);
+                setStatus(head + ' · ' + mb(st.received) + ' / ' + (st.total ? mb(st.total) : '--') + ' MB（' + pct.toFixed(0) + '%）' + sp + src);
             }
 
             function saveBlob(blob, name) {
@@ -1108,85 +1118,179 @@
                 setTimeout(function() { URL.revokeObjectURL(url); }, 120000);
             }
 
-            // 单次连接：带停滞检测，卡住则主动断开
-            function fetchChunk() {
-                var controller = new AbortController();
-                st.abort = controller;
-                var headers = {};
-                if (st.received > 0) headers.Range = 'bytes=' + st.received + '-';
-                var mirror = MIRRORS[Math.floor(st.attempt / 3) % MIRRORS.length];
-                st.lastDataTime = Date.now();
-
-                var watchdog = setInterval(function() {
-                    if (Date.now() - st.lastDataTime > STALL_MS) {
-                        try { controller.abort(); } catch (e) {}
-                    }
-                }, 2000);
-
-                function cleanup() { clearInterval(watchdog); }
-
-                return fetch(mirror, { headers: headers, signal: controller.signal }).then(function(resp) {
-                    if (resp.status !== 206 && !resp.ok) throw new Error('HTTP_' + resp.status);
-                    if (resp.status === 206) {
-                        var cr = resp.headers.get('Content-Range') || '';
-                        var m = cr.match(/bytes\s+\d+-\d+\/(\d+)/);
-                        if (m) st.total = Number(m[1]);
-                    } else {
-                        st.chunks = [];
-                        st.received = 0;
-                        st.total = Number(resp.headers.get('Content-Length')) || 0;
-                    }
-                    if (!resp.body || !resp.body.getReader) {
-                        return resp.blob().then(function(b) {
-                            st.chunks.push(b);
-                            st.received += b.size;
-                            cleanup();
-                            return true;
-                        });
-                    }
-                    var reader = resp.body.getReader();
-                    function pump() {
-                        return reader.read().then(function(step) {
-                            if (st.paused || st.cancelled) {
-                                try { controller.abort(); } catch (e) {}
-                                cleanup();
-                                return false;
-                            }
-                            if (step.done) { cleanup(); return true; }
-                            st.lastDataTime = Date.now();
-                            st.chunks.push(step.value);
-                            st.received += step.value.length;
-                            render();
-                            return pump();
-                        });
-                    }
-                    return pump().catch(function(e) { cleanup(); throw e; });
-                }).catch(function(e) { cleanup(); throw e; });
+            function sleep(ms) {
+                return new Promise(function(r) { setTimeout(r, ms); });
             }
 
-            async function run() {
+            // 单源测速：取 64KB 计时（失败返回 0），超时 5 秒避免拖慢启动
+            function measure(src, timeoutMs) {
+                var controller = new AbortController();
+                var t0 = performance.now();
+                var timer = setTimeout(function() { try { controller.abort(); } catch (e) {} }, timeoutMs || 5000);
+                return fetch(src.url, { headers: { Range: 'bytes=0-65535' }, signal: controller.signal })
+                    .then(function(resp) {
+                        if (resp.status !== 206 && !resp.ok) throw new Error('HTTP ' + resp.status);
+                        return resp.arrayBuffer();
+                    })
+                    .then(function(buf) {
+                        clearTimeout(timer);
+                        var sec = (performance.now() - t0) / 1000;
+                        return { name: src.name, url: src.url, speed: sec > 0 ? buf.byteLength / 1048576 / sec : 0 };
+                    })
+                    .catch(function() {
+                        clearTimeout(timer);
+                        return { name: src.name, url: src.url, speed: 0 };
+                    });
+            }
+
+            // 测速选源；全部失败时回退到第一个源（不报错，让它自己重试）
+            async function pickFastest() {
+                setStatus('正在测速…');
+                var results = await Promise.all(SOURCES.map(function(s) { return measure(s); }));
+                results.sort(function(a, b) { return b.speed - a.speed; });
+                var best = results[0] && results[0].speed > 0 ? results[0] : SOURCES[0];
+                st.fastSource = best;
+                st.sourceName = best.name;
+                st.sourceIndex = SOURCES.findIndex(function(s) { return s.name === best.name; });
+                if (st.sourceIndex < 0) st.sourceIndex = 0;
+                return { best: best, all: results, fallback: !(results[0] && results[0].speed > 0) };
+            }
+
+            // 切到下一个源（当前源连续失败时使用）
+            function switchToNextSource() {
+                st.sourceIndex = (st.sourceIndex + 1) % SOURCES.length;
+                var next = SOURCES[st.sourceIndex];
+                st.fastSource = next;
+                st.sourceName = next.name;
+                return next;
+            }
+
+            // 取文件总大小（失败时依次尝试其他源）
+            async function getTotalSize(url) {
+                try {
+                    var resp = await fetch(url, { headers: { Range: 'bytes=0-0' } });
+                    if (resp.status === 206) {
+                        var cr = resp.headers.get('Content-Range') || '';
+                        var m = cr.match(/\/\s*(\d+)/);
+                        if (m) return Number(m[1]);
+                    }
+                    var cl = resp.headers.get('Content-Length');
+                    if (cl) return Number(cl);
+                } catch (e) {}
+                for (var i = 0; i < SOURCES.length; i++) {
+                    if (SOURCES[i].url === url) continue;
+                    try {
+                        var r2 = await fetch(SOURCES[i].url, { headers: { Range: 'bytes=0-0' } });
+                        var cr2 = r2.headers.get('Content-Range') || '';
+                        var m2 = cr2.match(/\/\s*(\d+)/);
+                        if (m2) return Number(m2[1]);
+                        var cl2 = r2.headers.get('Content-Length');
+                        if (cl2) return Number(cl2);
+                    } catch (e2) {}
+                }
+                throw new Error('NO_SIZE');
+            }
+
+            // 下载单个分段；支持停滞检测、重试与断点续传
+            async function fetchSegment(seg, idx) {
+                var tries = 0;
                 while (true) {
                     if (st.cancelled) throw new Error('CANCELLED');
-                    if (st.paused) {
-                        await new Promise(function(r) { setTimeout(r, 200); });
-                        continue;
-                    }
-                    try {
-                        var done = await fetchChunk();
+                    while (st.paused) {
+                        await sleep(200);
                         if (st.cancelled) throw new Error('CANCELLED');
-                        if (done) {
-                            return new Blob(st.chunks, { type: 'application/octet-stream' });
+                    }
+                    var start = seg.start + seg.done;
+                    if (start > seg.end) return;
+                    var controller = new AbortController();
+                    st.aborters[idx] = controller;
+                    var srcUrl = st.fastSource.url;
+                    var watchdog = setTimeout(function() { try { controller.abort(); } catch (e) {} }, STALL_MS);
+                    try {
+                        var resp = await fetch(srcUrl, {
+                            headers: { Range: 'bytes=' + start + '-' + seg.end },
+                            signal: controller.signal
+                        });
+                        if (resp.status !== 206 && !resp.ok) throw new Error('HTTP ' + resp.status);
+                        if (!resp.body || !resp.body.getReader) {
+                            var whole = await resp.arrayBuffer();
+                            clearTimeout(watchdog);
+                            seg.data.push(whole);
+                            seg.done += whole.byteLength;
+                            st.received += whole.byteLength;
+                            render();
+                            return;
                         }
+                        var reader = resp.body.getReader();
+                        while (true) {
+                            var step = await reader.read();
+                            if (step.done) break;
+                            clearTimeout(watchdog);
+                            watchdog = setTimeout(function() { try { controller.abort(); } catch (e) {} }, STALL_MS);
+                            seg.data.push(step.value);
+                            seg.done += step.value.length;
+                            st.received += step.value.length;
+                            render();
+                        }
+                        clearTimeout(watchdog);
+                        if (seg.start + seg.done > seg.end) return;
+                        // 没读满且连接正常结束，继续补齐
+                        if (tries++ > MAX_SEG_RETRY) throw new Error('SEG_INCOMPLETE');
                     } catch (e) {
+                        clearTimeout(watchdog);
                         if (st.cancelled) throw new Error('CANCELLED');
                         if (st.paused) continue;
-                        // 卡住 / 断线：保留已下载部分，稍后换个镜像续传
-                        st.attempt++;
-                        if (st.attempt > MAX_RETRY) throw e;
-                        setStatus('正在连接…（已下载 ' + mb(st.received) + ' MB）');
-                        await new Promise(function(r) { setTimeout(r, 700); });
+                        tries++;
+                        // 连续失败 3 次就换源（当前代理可能挂了/被限流）
+                        if (tries % 3 === 0 && SOURCES.length > 1) {
+                            switchToNextSource();
+                        }
+                        if (tries > MAX_SEG_RETRY) throw e;
+                        await sleep(500);
                     }
                 }
+            }
+
+            async function runDownload() {
+                var picked = await pickFastest();
+                st.sourceName = picked.best.name;
+                setStatus('正在连接…');
+
+                st.total = await getTotalSize(picked.best.url);
+                // 分段大小：按线程数均分，但不小于 MIN_SEG_BYTES，避免请求过多被限流
+                var segBytes = Math.max(Math.ceil(st.total / THREADS), MIN_SEG_BYTES);
+                var segCount = Math.ceil(st.total / segBytes);
+                st.segments = [];
+                for (var i = 0; i < segCount; i++) {
+                    var start = i * segBytes;
+                    var end = Math.min(start + segBytes, st.total) - 1;
+                    if (start > end) break;
+                    st.segments.push({ start: start, end: end, done: 0, data: [] });
+                }
+                st.received = 0;
+                st.speed = 0;
+                st.lastTime = Date.now();
+                st.lastBytes = 0;
+                render();
+
+                await Promise.all(st.segments.map(function(seg, idx) { return fetchSegment(seg, idx); }));
+                if (st.cancelled) throw new Error('CANCELLED');
+
+                // 校验所有分段是否都下载完整
+                var complete = st.segments.every(function(seg) {
+                    return seg.done >= (seg.end - seg.start + 1);
+                });
+                if (!complete) throw new Error('INCOMPLETE');
+
+                // 按顺序拼装
+                var parts = [];
+                st.segments.forEach(function(seg) { seg.data.forEach(function(c) { parts.push(c); }); });
+                return new Blob(parts, { type: 'application/octet-stream' });
+            }
+
+            function abortAll() {
+                st.aborters.forEach(function(c) { if (c) { try { c.abort(); } catch (e) {} } });
+                st.aborters = [];
             }
 
             btn.addEventListener('click', function() {
@@ -1194,32 +1298,34 @@
                 st.busy = true;
                 st.paused = false;
                 st.cancelled = false;
-                st.chunks = [];
+                st.segments = [];
                 st.received = 0;
                 st.total = 0;
-                st.attempt = 0;
                 st.speed = 0;
-                st.lastSpeedTime = Date.now();
-                st.lastSpeedBytes = 0;
+                st.lastTime = Date.now();
+                st.lastBytes = 0;
+                st.sourceName = '';
                 btn.disabled = true;
                 bar.style.display = '';
                 barFill.style.width = '0%';
                 setControls('running');
-                setStatus('正在连接…');
 
-                run().then(function(blob) {
+                runDownload().then(function(blob) {
                     saveBlob(blob, FILE);
                     setStatus('已开始保存 ' + FILE, 'success');
                     window.__bedrockFinished = true;
                 }).catch(function(err) {
-                    if (/CANCELLED/.test(String(err && err.message))) {
+                    var msg = String(err && err.message || err);
+                    if (/CANCELLED/.test(msg)) {
                         setStatus('已取消下载', 'error');
                         barFill.style.width = '0%';
+                    } else if (/NO_SOURCE/.test(msg)) {
+                        setStatus('所有下载源暂不可用，请稍后重试', 'error');
                     } else {
                         setStatus('下载失败，请重试', 'error');
                     }
                 }).then(function() {
-                    st.busy = false;
+                        st.busy = false;
                     st.paused = false;
                     btn.disabled = false;
                     bar.style.display = 'none';
@@ -1232,20 +1338,17 @@
                 if (!st.paused) {
                     st.paused = true;
                     setControls('paused');
-                    if (st.abort) { try { st.abort.abort(); } catch (e) {} }
-                    // 暂停时冻结速度显示，避免继续后数字跳变
+                    abortAll();
                     st.speed = 0;
-                    st.lastSpeedTime = Date.now();
-                    st.lastSpeedBytes = st.received;
+                    st.lastTime = Date.now();
+                    st.lastBytes = st.received;
                     render();
                 } else {
                     st.paused = false;
                     setControls('running');
-                    // 重置测速基准，继续后速度重新计算
                     st.speed = 0;
-                    st.lastSpeedTime = Date.now();
-                    st.lastSpeedBytes = st.received;
-                    setStatus('正在连接…');
+                    st.lastTime = Date.now();
+                    st.lastBytes = st.received;
                     render();
                 }
             });
@@ -1254,9 +1357,9 @@
                 if (!st.busy || st.cancelled) return;
                 st.cancelled = true;
                 st.paused = false;
-                st.chunks = [];
+                st.segments.forEach(function(s) { s.data = []; });
                 st.received = 0;
-                if (st.abort) { try { st.abort.abort(); } catch (e) {} }
+                abortAll();
                 bar.style.display = 'none';
                 setControls('idle');
                 btn.disabled = false;
@@ -1272,8 +1375,8 @@
             }
             window.__clearBedrockStatus = clearFinished;
 
-            // 整个下载页任意位置点击（除基岩版卡片内部）都清除已结束提示
             var bedrockItem = btn.closest ? btn.closest('.download-item') : null;
+
             var page = document.getElementById('page-modpack');
             if (page) {
                 page.addEventListener('click', function(e) {
